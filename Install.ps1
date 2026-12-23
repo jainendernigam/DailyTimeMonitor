@@ -67,21 +67,28 @@ $principal = New-Object Security.Principal.WindowsPrincipal($identity)
 $isAdmin = $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 
 if (-not $isAdmin -and -not $DryRun) {
+    if ($NoPause) {
+        # Called by the updater or a script; elevation is required and nobody is here to click UAC.
+        Write-Host 'Administrator rights are required to install.' -ForegroundColor Red
+        exit 1
+    }
     Write-Host 'Requesting administrator rights...' -ForegroundColor Yellow
     $argList = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ('"' + $PSCommandPath + '"'))
     if ($TargetUser) { $argList += @('-TargetUser', ('"' + $TargetUser + '"')) }
     if ($PSBoundParameters.ContainsKey('Minutes')) { $argList += @('-Minutes', [string]$Minutes) }
-    if ($NoPause) { $argList += @('-NoPause') }
     if ($CleanupLegacy) { $argList += @('-CleanupLegacy') }
+    $childExit = 1
     try {
-        Start-Process -FilePath 'powershell.exe' -Verb RunAs -ArgumentList $argList -Wait
+        $proc = Start-Process -FilePath 'powershell.exe' -Verb RunAs -ArgumentList $argList -Wait -PassThru
+        if ($proc -and $null -ne $proc.ExitCode) { $childExit = [int]$proc.ExitCode }
     } catch {
         Write-Host ''
         Write-Host 'Administrator rights were not granted.' -ForegroundColor Red
         Write-Host 'Right-click Install.cmd and choose "Run as administrator".'
         Read-Host 'Press Enter to close'
+        exit 1
     }
-    exit
+    exit $childExit
 }
 
 $installExitCode = 0
