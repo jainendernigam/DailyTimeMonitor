@@ -259,13 +259,37 @@ try {
     $icacls = Join-Path $env:SystemRoot 'System32\icacls.exe'
     function Set-AclRule {
         param([string]$Path, [string[]]$Rules, [switch]$Recurse)
-        $icaclsArgs = @($Path, '/inheritance:r', '/grant:r') + $Rules + @('/C')
-        if ($Recurse) { $icaclsArgs += '/T' }
-        $result = Invoke-Native $icacls $icaclsArgs
+        $isDir = Test-Path -LiteralPath $Path -PathType Container
+        $result = Invoke-Native $icacls (@($Path, '/inheritance:r', '/grant:r') + $Rules + @('/C'))
         Write-Log ('icacls ' + $Path + ' -> exit ' + $result.ExitCode)
         Write-Log $result.Output
         if ($result.ExitCode -ne 0) {
             throw ('Could not set permissions on ' + $Path)
+        }
+        if (-not ($Recurse -and $isDir)) { return }
+        # Never use icacls /T with (OI)(CI) rules: icacls applies the same
+        # inheritance-only ACEs to files and leaves them with an empty DACL
+        # (nobody, not even Administrators, can read them afterwards).
+        # Apply directory rules to folders and plain rules to files explicitly.
+        $fileRules = @($Rules | ForEach-Object { $_ -replace '\(OI\)\(CI\)', '' })
+        $dirs = @(Get-ChildItem -LiteralPath $Path -Recurse -Force -Directory -ErrorAction SilentlyContinue)
+        foreach ($d in $dirs) {
+            $r = Invoke-Native $icacls (@($d.FullName, '/inheritance:r', '/grant:r') + $Rules + @('/C'))
+            if ($r.ExitCode -ne 0) {
+                Write-Log ('icacls folder failed: ' + $d.FullName + ' -> ' + $r.Output)
+            }
+        }
+        $files = @(Get-ChildItem -LiteralPath $Path -Recurse -Force -File -ErrorAction SilentlyContinue)
+        foreach ($f in $files) {
+            $r = Invoke-Native $icacls (@($f.FullName, '/inheritance:r', '/grant:r') + $fileRules + @('/C'))
+            if ($r.ExitCode -ne 0) {
+                # Repair files that already have a broken (empty) DACL, then retry.
+                $null = Invoke-Native $icacls @($f.FullName, '/reset')
+                $r = Invoke-Native $icacls (@($f.FullName, '/inheritance:r', '/grant:r') + $fileRules + @('/C'))
+            }
+            if ($r.ExitCode -ne 0) {
+                Write-Log ('icacls file failed: ' + $f.FullName + ' -> ' + $r.Output)
+            }
         }
     }
 
@@ -281,6 +305,17 @@ try {
     if (Test-Path -LiteralPath $updateStatusPath) {
         Set-AclRule -Path $updateStatusPath -Rules @('*S-1-5-18:F', '*S-1-5-32-544:F', '*S-1-5-32-545:RX')
     }
+
+    # Remove leftover update run folders (never the one this script is running from).
+    try {
+        $scriptDirFull = [IO.Path]::GetFullPath($scriptDir)
+        foreach ($stale in @(Get-ChildItem -LiteralPath $updateDir -Directory -Force -ErrorAction SilentlyContinue | Where-Object { $_.Name -like 'run-*' })) {
+            $staleFull = [IO.Path]::GetFullPath($stale.FullName)
+            if (-not $scriptDirFull.StartsWith($staleFull, [StringComparison]::OrdinalIgnoreCase)) {
+                Remove-Item -LiteralPath $stale.FullName -Recurse -Force -ErrorAction SilentlyContinue
+            }
+        }
+    } catch { }
     Write-Step 'Parent helper folders are ready (bonus is admin/SYSTEM-written, password hash is private).' 'Green'
 
     # ------------------------------------------------------------------------
