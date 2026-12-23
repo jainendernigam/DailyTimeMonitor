@@ -35,6 +35,7 @@ It runs entirely on the PC - no account, no cloud service, no internet connectio
 - **One account per install** - run the installer again for another child; each gets its own dashboard, watchdog task, shortcuts and state file.
 - **Allow More Time (parent approval)** - a button on the dashboard opens a small parent window. Enter extra minutes (1-1440) and the parent password; the time is added to **today only** and resets automatically at midnight. It works from any Windows account on the PC and does not need administrator rights.
 - **Parent password** - stored only as a salted PBKDF2 hash in an administrators/SYSTEM-only folder. Five wrong tries lock the window for 10 minutes. Only an administrator Windows account can set or reset the password (from the dashboard button `SET / RESET PASSWORD`, confirmed with the Windows UAC prompt).
+- **Update from GitHub** - the `UPDATE` button on the dashboard downloads the latest version from this repository, checks the package, runs the installer and restarts the dashboard. Windows asks for administrator approval (UAC) first. The daily limit, timer state, today's extra time and parent password are kept.
 - **Tamper-resistant approval** - the parent window is owned by a hidden SYSTEM task, not by the child's app, so the password is never written to a file the child can read and the child cannot patch the check.
 
 ## Requirements
@@ -85,10 +86,12 @@ Install.cmd -TargetUser Kaira -Minutes 90 -DryRun
 | Parent helper task | `DailyTimeMonitor Parent Helper - <User>` (runs as `SYSTEM`, no triggers, started on demand, hidden) |
 | Today's extra time | `C:\ProgramData\DailyTimeMonitor\<User>\bonus.txt` (readable by Users, written only by SYSTEM/administrators) |
 | Parent password hash, lockout state, log | `C:\ProgramData\DailyTimeMonitor\<User>\secure\` (SYSTEM/administrators only) |
+| Update status shown by the dashboard | `C:\ProgramData\DailyTimeMonitor\<User>\update-status.txt` (readable by Users, written by administrators/SYSTEM) |
+| Temporary update downloads | `C:\ProgramData\DailyTimeMonitor\Update\` (SYSTEM/administrators only) |
 | Permissions on app folder | `Users`: read & execute only; `Administrators` / `SYSTEM`: full control |
 | Wake-up sign-in | `powercfg` "require a password on wakeup" set to enabled |
 
-The dashboard itself is a single self-contained `.hta` file rendered from `DailyTimeMonitor.template.hta`. The installer substitutes seven placeholders:
+The dashboard itself is a single self-contained `.hta` file rendered from `DailyTimeMonitor.template.hta`. The installer substitutes nine placeholders:
 
 | Placeholder | Meaning |
 | --- | --- |
@@ -99,6 +102,8 @@ The dashboard itself is a single self-contained `.hta` file rendered from `Daily
 | `@@BONUS_PATH@@` | File holding today's extra seconds (`bonus.txt`) |
 | `@@HELPER_SCRIPT@@` | Full path to `ParentHelper.ps1` |
 | `@@HELPER_TASK@@` | Name of the SYSTEM helper task (`DailyTimeMonitor Parent Helper - <User>`) |
+| `@@UPDATE_STATUS_PATH@@` | File where the updater reports progress (`update-status.txt`) |
+| `@@APP_VERSION@@` | Version from the `VERSION` file, shown in the footer |
 
 ## Allow More Time and the parent password
 
@@ -114,6 +119,24 @@ The dashboard itself is a single self-contained `.hta` file rendered from `Daily
 - **15-minute alert re-arms:** if extra time takes the remaining time back above 15 minutes, the warning will appear again later when 15 minutes remain.
 - **Hibernation pause:** because the bonus is checked before the limit is enforced, a grant made when the time is up (for example right after waking the PC) is picked up on the next refresh.
 
+## Updating the app
+
+Click **UPDATE** on the dashboard. Any Windows account can click it; Windows shows a UAC prompt and an administrator must approve it. The updater then:
+
+1. downloads the latest package from `https://github.com/jainendernigam/DailyTimeMonitor` (the `main` branch) over HTTPS;
+2. checks the ZIP for unsafe paths and validates the new PowerShell scripts before running anything;
+3. reads the current daily limit from the installed dashboard and re-runs `Install.ps1` with the same account and limit;
+4. replaces the app, helper script, shortcuts, permissions and scheduled tasks, and restarts the target account's dashboard with the new version.
+
+The updater **keeps** the saved timer state (`state.txt`), today's extra time (`bonus.txt`) and the parent password hash (`secure\parent.hash`). Progress and errors appear in the dashboard dialog; details are written to `C:\ProgramData\DailyTimeMonitor\<User>\secure\helper.log` and the last installer log is kept as `secure\update-install.log`.
+
+Notes:
+
+- If you are viewing the dashboard from an administrator account, close and reopen that window after the update to load the new version in your session. The limited account's dashboard is restarted automatically.
+- If the limited account is signed out, the new dashboard starts the next time that account signs in.
+- The update needs an internet connection and a GitHub repository that is reachable from the PC.
+- **Upgrading from a version without the UPDATE button:** install this ZIP once manually with `Install.cmd`; after that, the UPDATE button is available. You can still update manually at any time by downloading the ZIP and running `Install.cmd` again - re-running the installer preserves the timer state, bonus and parent password.
+
 ## How the timer behaves
 
 - The dashboard ticks once per second and saves the accumulated seconds to the account's `state.txt`.
@@ -126,7 +149,7 @@ The dashboard itself is a single self-contained `.hta` file rendered from `Daily
 
 ## Uninstalling
 
-Double-click **`Uninstall.cmd`**, enter the child's account name (or press Enter after typing it), and confirm UAC. It removes both scheduled tasks (watchdog and parent helper), shortcuts, the deployed app folder, that account's parent data (`C:\ProgramData\DailyTimeMonitor\<User>` - including the password hash and today's bonus) and the shared helper folder when no other accounts use it. The saved timer state is kept unless you delete:
+Double-click **`Uninstall.cmd`**, enter the child's account name (or press Enter after typing it), and confirm UAC. It removes both scheduled tasks (watchdog and parent helper), shortcuts, the deployed app folder, that account's parent data (`C:\ProgramData\DailyTimeMonitor\<User>` - including the password hash and today's bonus) and the shared helper/update folders when no other accounts use them. The saved timer state is kept unless you delete:
 
 ```
 <Child's profile>\AppData\Roaming\Microsoft\Windows\DailyRunTimer
@@ -141,6 +164,7 @@ Double-click **`Uninstall.cmd`**, enter the child's account name (or press Enter
 - **Fast Startup / shutdown** does not end `state.txt`; it is saved every tick.
 - **`mshta.exe` is a legacy component.** It ships with Windows 10 and 11 and is fine for personal use, but future Windows updates or corporate policies may disable it.
 - **One dashboard per account.** Installing for another child creates a separate copy and task; the two run independently.
+- **Updates come from GitHub.** The UPDATE button requires an internet connection and administrator approval (UAC); it always installs the latest `main` branch of this repository. If the PC is offline or GitHub is unreachable, the dashboard stays on the installed version and shows an error.
 - **Timer accuracy** is about one second. Counting only the active console user means the timer pauses if the child locks the screen or switches user.
 
 ## Repository layout
@@ -151,12 +175,13 @@ DailyTimeMonitor-GitHub/
 |- Install.ps1                    elevated installer (deploy, ACLs, shortcuts, tasks, power setting)
 |- Uninstall.cmd / Uninstall.ps1  removes everything for one account
 |- DailyTimeMonitor.template.hta  dashboard + timer engine (placeholders filled at install)
-|- ParentHelper.ps1               password helper (approval window as SYSTEM, password-setting window after UAC)
+|- ParentHelper.ps1               password helper and GitHub updater (approval window as SYSTEM, password/update windows after UAC)
+|- VERSION                        app version shown in the footer and used by the updater
 |- LICENSE                        MIT
 `- README.md
 ```
 
-To change the look or behaviour of the dashboard, edit `DailyTimeMonitor.template.hta` (leave the `@@...@@` placeholders in place), then run `Install.cmd -DryRun` to preview and `Install.cmd` to redeploy.
+To change the look or behaviour of the dashboard, edit `DailyTimeMonitor.template.hta` (leave the `@@...@@` placeholders in place), bump `VERSION`, then run `Install.cmd -DryRun` to preview and `Install.cmd` to redeploy. To publish an update, commit and push to `main`; installed copies pick it up when someone clicks **UPDATE** (or re-runs `Install.cmd`).
 
 ## License
 

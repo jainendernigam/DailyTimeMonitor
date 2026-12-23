@@ -99,6 +99,7 @@ try {
     $helperTaskName = 'DailyTimeMonitor Parent Helper - ' + $targetName
     $dataRoot = Join-Path $env:ProgramData 'DailyTimeMonitor'
     $toolsDir = Join-Path $dataRoot 'Tools'
+    $updateDir = Join-Path $dataRoot 'Update'
     $userDataDir = Join-Path $dataRoot $targetName
 
     Write-Step ''
@@ -146,6 +147,29 @@ try {
     # ------------------------------------------------------------------------
     # Deployed app (take ownership back from the read-only ACL first)
     # ------------------------------------------------------------------------
+    $htaPath = Join-Path $appDir 'DailyTimeMonitor.hta'
+    try {
+        $dashProcs = @(Get-CimInstance Win32_Process -Filter "Name='mshta.exe'" -ErrorAction SilentlyContinue | Where-Object {
+            $_.CommandLine -and ($_.CommandLine -like ('*' + $htaPath + '*'))
+        })
+        foreach ($dp in $dashProcs) {
+            $owner = ''
+            try {
+                $o = Invoke-CimMethod -InputObject $dp -MethodName GetOwner -ErrorAction Stop
+                if ($o -and $o.ReturnValue -eq 0) { $owner = [string]$o.User }
+            } catch { }
+            if ($owner -ieq $targetName) {
+                try {
+                    Stop-Process -Id $dp.ProcessId -Force -ErrorAction Stop
+                    Write-Step ('Stopped dashboard process: ' + $dp.ProcessId) 'Yellow'
+                } catch {
+                    Write-Step ('Could not stop dashboard process ' + $dp.ProcessId + ': ' + $_.Exception.Message) 'Yellow'
+                }
+            }
+        }
+        Start-Sleep -Milliseconds 300
+    } catch { }
+
     if (Test-Path -LiteralPath $appDir) {
         $icacls = Join-Path $env:SystemRoot 'System32\icacls.exe'
         $old = $ErrorActionPreference
@@ -179,11 +203,19 @@ try {
         Write-Step ('Parent data was not present: ' + $userDataDir) 'Yellow'
     }
 
-    if (Test-Path -LiteralPath $toolsDir) {
-        $otherUsers = @(Get-ChildItem -LiteralPath $dataRoot -Directory -Force -ErrorAction SilentlyContinue | Where-Object { $_.Name -ne 'Tools' })
+    if (Test-Path -LiteralPath $dataRoot) {
+        $otherUsers = @(Get-ChildItem -LiteralPath $dataRoot -Directory -Force -ErrorAction SilentlyContinue | Where-Object { $_.Name -ne 'Tools' -and $_.Name -ne 'Update' })
         if ($otherUsers.Count -eq 0) {
-            Remove-Item -LiteralPath $toolsDir -Recurse -Force
-            Write-Step ('Removed shared helper folder: ' + $toolsDir) 'Green'
+            foreach ($shared in @($toolsDir, $updateDir)) {
+                if (Test-Path -LiteralPath $shared) {
+                    try {
+                        Remove-Item -LiteralPath $shared -Recurse -Force
+                        Write-Step ('Removed shared folder: ' + $shared) 'Green'
+                    } catch {
+                        Write-Step ('Could not remove shared folder ' + $shared + ': ' + $_.Exception.Message) 'Yellow'
+                    }
+                }
+            }
             if (Test-Path -LiteralPath $dataRoot) {
                 $left = @(Get-ChildItem -LiteralPath $dataRoot -Force -ErrorAction SilentlyContinue)
                 if ($left.Count -eq 0) { Remove-Item -LiteralPath $dataRoot -Force }

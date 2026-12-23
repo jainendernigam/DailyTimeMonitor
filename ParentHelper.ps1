@@ -1,7 +1,7 @@
 <#
     Daily Time Monitor - parent helper
     ----------------------------------
-    Runs in two interactive modes plus two non-interactive test modes:
+    Runs in three interactive modes plus two non-interactive test modes:
 
       AllowDialog       (started on demand by the hidden SYSTEM task when the child
                          clicks ALLOW MORE TIME in the dashboard)
@@ -13,6 +13,12 @@
       SetPasswordDialog (started elevated after the administrator approves the Windows
                          UAC prompt from the dashboard)
                          Shows a small window that sets or resets the parent password.
+
+      Update            (started elevated after the administrator approves the Windows
+                         UAC prompt from the dashboard UPDATE button)
+                         Downloads the latest package from GitHub, checks it and runs
+                         the new Install.ps1. The daily limit, timer state, today's
+                         extra time and parent password are preserved.
 
       Allow             (non-interactive, for testing) -Password <pw> -Minutes <n>
       SetPassword       (non-interactive, for testing) -Password <pw>
@@ -28,7 +34,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $true)]
-    [ValidateSet('AllowDialog', 'SetPasswordDialog', 'Allow', 'SetPassword')]
+    [ValidateSet('AllowDialog', 'SetPasswordDialog', 'Allow', 'SetPassword', 'Update')]
     [string]$Mode,
 
     [Parameter(Mandatory = $true)]
@@ -41,7 +47,10 @@ param(
     # Testing hook: show the Allow window in this session id even when the helper
     # itself is running as SYSTEM in session 0.
     [int]$DialogSessionId = 0,
-    [string]$AppMatch = 'DailyTimeMonitor.hta'
+    [string]$AppMatch = 'DailyTimeMonitor.hta',
+
+    # Testing hook: update from a local ZIP instead of downloading from GitHub.
+    [string]$PackageZipPath = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -51,6 +60,7 @@ $MaxBonusSecondsPerDay = 86400
 $MaxFailedAttempts = 5
 $LockoutSeconds = 600
 $DialogTitle = 'Daily Time Monitor'
+$UpdateUrl = 'https://codeload.github.com/jainendernigam/DailyTimeMonitor/zip/refs/heads/main'
 
 # ----------------------------------------------------------------------------
 # Paths and small helpers
@@ -261,6 +271,226 @@ function Invoke-SetPasswordCore {
     Clear-LockState $Paths
     Write-HelperLog $Paths 'SETPASSWORD ok'
     return [pscustomobject]@{ Ok = $true; Code = 'OK' }
+}
+
+# ----------------------------------------------------------------------------
+# Self-update helpers (Update mode)
+# ----------------------------------------------------------------------------
+function Set-UpdateStatus {
+    param($Paths, [string]$State, [string]$Message)
+    try {
+        if (-not (Test-Path -LiteralPath $Paths.User)) { return }
+        $clean = ([string]$Message).Replace("`r", ' ').Replace("`n", ' ').Trim()
+        if ($clean.Length -gt 600) { $clean = $clean.Substring(0, 600) }
+        $text = $State + "`r`n" + (Get-Date -Format 'yyyy-MM-ddTHH:mm:ss') + "`r`n" + $clean + "`r`n"
+        $dest = Join-Path $Paths.User 'update-status.txt'
+        $tmp = Join-Path $Paths.User ('update-status.' + [Guid]::NewGuid().ToString('N') + '.tmp')
+        [IO.File]::WriteAllText($tmp, $text, (New-Object Text.UTF8Encoding($false)))
+        if (Test-Path -LiteralPath $dest) {
+            [IO.File]::Replace($tmp, $dest, [NullString]::Value)
+        } else {
+            [IO.File]::Move($tmp, $dest)
+        }
+    } catch { }
+}
+
+function Expand-UpdatePackage {
+    param([string]$ZipPath, [string]$Destination)
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $destFull = [IO.Path]::GetFullPath($Destination)
+    if (-not $destFull.EndsWith('\')) { $destFull = $destFull + '\' }
+    $zip = [IO.Compression.ZipFile]::OpenRead($ZipPath)
+    try {
+        foreach ($entry in $zip.Entries) {
+            $name = $entry.FullName.Replace('/', '\')
+            if ([string]::IsNullOrEmpty($name)) { continue }
+            if ($name.StartsWith('\') -or $name -match '^[A-Za-z]:') {
+                throw ('Unsafe path in the update package: ' + $entry.FullName)
+            }
+            $target = [IO.Path]::GetFullPath((Join-Path $destFull $name))
+            if (-not $target.StartsWith($destFull, [StringComparison]::OrdinalIgnoreCase)) {
+                throw ('Unsafe path in the update package: ' + $entry.FullName)
+            }
+            if ($entry.FullName.EndsWith('/') -or $entry.FullName.EndsWith('\')) {
+                if (-not (Test-Path -LiteralPath $target)) { New-Item -ItemType Directory -Path $target -Force | Out-Null }
+            } else {
+                $parent = Split-Path -Parent $target
+                if (-not (Test-Path -LiteralPath $parent)) { New-Item -ItemType Directory -Path $parent -Force | Out-Null }
+                [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $target, $true)
+            }
+        }
+    } finally {
+        $zip.Dispose()
+    }
+}
+
+function Get-InstalledAllowedMinutes {
+    param([string]$HtaPath)
+    if (-not (Test-Path -LiteralPath $HtaPath)) {
+        throw ('The installed dashboard was not found: ' + $HtaPath)
+    }
+    $text = [IO.File]::ReadAllText($HtaPath, [Text.Encoding]::UTF8)
+    $match = [regex]::Match($text, 'allowedSeconds\s*=\s*(\d+)')
+    if (-not $match.Success) {
+        throw 'Could not read the daily limit from the installed dashboard.'
+    }
+    $seconds = 0
+    if (-not [int]::TryParse($match.Groups[1].Value, [ref]$seconds) -or $seconds -lt 60) {
+        throw 'The daily limit in the installed dashboard is invalid.'
+    }
+    $minutes = [int]($seconds / 60)
+    if ($minutes -lt 1) { $minutes = 1 }
+    return $minutes
+}
+
+function Invoke-UpdateMode {
+    param($Paths, [string]$User, [string]$Root, [string]$LocalPackage)
+
+    $mutex = $null
+    $hasLock = $false
+    $runDir = ''
+
+    try {
+        $mutexName = 'Global\DailyTimeMonitorUpdate-' + ($User -replace '[^A-Za-z0-9_.-]', '_')
+        $mutex = New-Object System.Threading.Mutex($false, $mutexName)
+        try {
+            $hasLock = $mutex.WaitOne(0, $false)
+        } catch [System.Threading.AbandonedMutexException] {
+            $hasLock = $true
+        }
+        if (-not $hasLock) {
+            Write-HelperLog $Paths 'UPDATE skipped: another update is already running'
+            return 0
+        }
+
+        Set-UpdateStatus -Paths $Paths -State 'RUNNING' -Message 'Checking the installed dashboard and preparing the update...'
+        Write-HelperLog $Paths 'UPDATE start'
+
+        $htaPath = Join-Path $env:PUBLIC ('Documents\DailyTimeMonitor\' + $User + '\DailyTimeMonitor.hta')
+        $minutes = Get-InstalledAllowedMinutes -HtaPath $htaPath
+
+        $updateRoot = Join-Path $Root 'Update'
+        if (-not (Test-Path -LiteralPath $updateRoot)) {
+            New-Item -ItemType Directory -Path $updateRoot -Force | Out-Null
+        }
+        # Remove stale run folders from interrupted updates.
+        try {
+            foreach ($old in @(Get-ChildItem -LiteralPath $updateRoot -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -like 'run-*' })) {
+                try { Remove-Item -LiteralPath $old.FullName -Recurse -Force -ErrorAction SilentlyContinue } catch { }
+            }
+        } catch { }
+
+        $runDir = Join-Path $updateRoot ('run-' + [Guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory -Path $runDir -Force | Out-Null
+        $zipPath = Join-Path $runDir 'package.zip'
+        $extractDir = Join-Path $runDir 'pkg'
+
+        if (-not [string]::IsNullOrWhiteSpace($LocalPackage)) {
+            Set-UpdateStatus -Paths $Paths -State 'RUNNING' -Message 'Reading the local test package...'
+            if (-not (Test-Path -LiteralPath $LocalPackage)) { throw ('Test package not found: ' + $LocalPackage) }
+            Copy-Item -LiteralPath $LocalPackage -Destination $zipPath -Force
+        } else {
+            Set-UpdateStatus -Paths $Paths -State 'RUNNING' -Message 'Downloading the latest version from GitHub...'
+            [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+            $oldProgress = $ProgressPreference
+            $ProgressPreference = 'SilentlyContinue'
+            try {
+                Invoke-WebRequest -Uri $UpdateUrl -OutFile $zipPath -UseBasicParsing -TimeoutSec 120
+            } finally {
+                $ProgressPreference = $oldProgress
+            }
+        }
+
+        Set-UpdateStatus -Paths $Paths -State 'RUNNING' -Message 'Checking the update package...'
+        New-Item -ItemType Directory -Path $extractDir -Force | Out-Null
+        Expand-UpdatePackage -ZipPath $zipPath -Destination $extractDir
+
+        $topDirs = @(Get-ChildItem -LiteralPath $extractDir -Directory -Force)
+        if ($topDirs.Count -eq 1) { $packageRoot = $topDirs[0].FullName } else { $packageRoot = $extractDir }
+
+        foreach ($required in @('Install.ps1', 'DailyTimeMonitor.template.hta', 'ParentHelper.ps1', 'VERSION')) {
+            if (-not (Test-Path -LiteralPath (Join-Path $packageRoot $required))) {
+                throw ('The update package is missing ' + $required + '.')
+            }
+        }
+        foreach ($psFile in @('Install.ps1', 'ParentHelper.ps1')) {
+            $tokens = $null
+            $errors = $null
+            [void][System.Management.Automation.Language.Parser]::ParseFile((Join-Path $packageRoot $psFile), [ref]$tokens, [ref]$errors)
+            if ($errors -and $errors.Count -gt 0) {
+                throw ('The update package contains an invalid ' + $psFile + '.')
+            }
+        }
+        $newVersion = ([IO.File]::ReadAllText((Join-Path $packageRoot 'VERSION'), [Text.Encoding]::UTF8)).Trim()
+        if ([string]::IsNullOrWhiteSpace($newVersion)) { throw 'The update package has no version number.' }
+
+        Set-UpdateStatus -Paths $Paths -State 'RUNNING' -Message ('Installing version ' + $newVersion + ' (daily limit kept at ' + $minutes + ' minutes)...')
+        Write-HelperLog $Paths ('UPDATE install version=' + $newVersion + ' minutes=' + $minutes)
+
+        $psExe = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+        $installScript = Join-Path $packageRoot 'Install.ps1'
+        $stdout = Join-Path $runDir 'install-stdout.txt'
+        $stderr = Join-Path $runDir 'install-stderr.txt'
+        $argLine = '-NoProfile -ExecutionPolicy Bypass -File "' + $installScript + '" -TargetUser "' + $User + '" -Minutes ' + [string]$minutes + ' -NoPause'
+        $proc = Start-Process -FilePath $psExe -ArgumentList $argLine -WorkingDirectory $packageRoot -WindowStyle Hidden -PassThru -Wait -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+        $installCode = $proc.ExitCode
+
+        # Keep the installer log for troubleshooting before deleting the temp folder.
+        $installLog = Join-Path $packageRoot 'Install-Result.txt'
+        try {
+            if (Test-Path -LiteralPath $installLog) {
+                if (-not (Test-Path -LiteralPath $Paths.Secure)) { New-Item -ItemType Directory -Path $Paths.Secure -Force | Out-Null }
+                Copy-Item -LiteralPath $installLog -Destination (Join-Path $Paths.Secure 'update-install.log') -Force
+            }
+        } catch { }
+
+        if ($installCode -ne 0) {
+            $logHint = Join-Path $Root ($User + '\secure\update-install.log')
+            throw ('The installer failed (exit ' + $installCode + '). See ' + $logHint + ' for details.')
+        }
+
+        # Install.ps1 stops the old target dashboard and starts the new one through the watchdog task.
+        Start-Sleep -Seconds 2
+        $running = $false
+        try {
+            $procs = @(Get-CimInstance Win32_Process -Filter "Name='mshta.exe'" -ErrorAction SilentlyContinue)
+            foreach ($p in $procs) {
+                $cl = [string]$p.CommandLine
+                if ($cl -and ($cl -like ('*' + $htaPath + '*'))) {
+                    $owner = ''
+                    try {
+                        $o = Invoke-CimMethod -InputObject $p -MethodName GetOwner -ErrorAction Stop
+                        if ($o -and $o.ReturnValue -eq 0) { $owner = [string]$o.User }
+                    } catch { }
+                    if ($owner -ieq $User) { $running = $true; break }
+                }
+            }
+        } catch { }
+
+        if ($running) {
+            $finalMessage = 'Version ' + $newVersion + ' is installed and the dashboard was restarted.'
+        } else {
+            $finalMessage = 'Version ' + $newVersion + ' is installed. The dashboard will start when ' + $User + ' signs in or when the watchdog next runs.'
+        }
+        Set-UpdateStatus -Paths $Paths -State 'OK' -Message $finalMessage
+        Write-HelperLog $Paths ('UPDATE ok version=' + $newVersion)
+        return 0
+    } catch {
+        $errText = $_.Exception.Message
+        try { Write-HelperLog $Paths ('UPDATE failed: ' + $errText) } catch { }
+        try { Set-UpdateStatus -Paths $Paths -State 'ERR' -Message ('Update failed: ' + $errText) } catch { }
+        return 1
+    } finally {
+        if ($runDir -and (Test-Path -LiteralPath $runDir)) {
+            try { Remove-Item -LiteralPath $runDir -Recurse -Force -ErrorAction SilentlyContinue } catch { }
+        }
+        if ($hasLock -and $mutex) {
+            try { $mutex.ReleaseMutex() } catch { }
+        }
+        if ($mutex) {
+            try { $mutex.Dispose() } catch { }
+        }
+    }
 }
 
 # ----------------------------------------------------------------------------
@@ -804,6 +1034,9 @@ try {
             $r = Invoke-SetPasswordCore -Paths $paths -NewPlain ([string]$Password)
             if ($r.Ok) { Write-Output 'OK' } else { Write-Output ('ERR|' + $r.Code); $exitCode = 2 }
         }
+        'Update' {
+            $exitCode = Invoke-UpdateMode -Paths $paths -User $TargetUser -Root $DataRoot -LocalPackage ([string]$PackageZipPath)
+        }
         'SetPasswordDialog' {
             if (-not (Test-Path -LiteralPath $paths.User)) {
                 [void][System.Windows.Forms.MessageBox]::Show('The parent helper is not set up for ' + $TargetUser + '. Run the installer again.', $DialogTitle, 'OK', 'Error')
@@ -836,6 +1069,9 @@ try {
 } catch {
     $errText = $_.Exception.Message
     try { Write-HelperLog $paths ('ERROR mode=' + $Mode + ': ' + $errText) } catch { }
+    if ($Mode -eq 'Update') {
+        try { Set-UpdateStatus -Paths $paths -State 'ERR' -Message ('Update failed: ' + $errText) } catch { }
+    }
     if ($Mode -eq 'AllowDialog' -or $Mode -eq 'SetPasswordDialog') {
         try {
             Add-Type -AssemblyName System.Windows.Forms

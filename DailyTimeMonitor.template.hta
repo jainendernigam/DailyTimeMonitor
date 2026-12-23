@@ -257,35 +257,49 @@
     .footer b {
         color: #fde68a;
     }
-    .allowbtn, .pwbtn { font-family: inherit; cursor: pointer; }
+    .allowbtn, .pwbtn, .updatebtn { font-family: inherit; cursor: pointer; }
     .allowbtn {
         float: right;
-        margin-left: 8px;
-        padding: 8px 16px;
-        font-size: 14px;
+        margin-left: 6px;
+        padding: 8px 10px;
+        font-size: 13px;
         font-weight: 700;
         color: #ffffff;
         background-color: #16a34a;
         background-image: linear-gradient(135deg, #16a34a 0%, #65a30d 100%);
         border: 2px solid #bbf7d0;
         border-radius: 12px;
-        letter-spacing: 0.4px;
+        letter-spacing: 0.2px;
     }
     .allowbtn:hover { background-image: linear-gradient(135deg, #15803d 0%, #4d7c0f 100%); }
     .pwbtn {
         float: right;
-        margin-left: 8px;
-        padding: 8px 12px;
-        font-size: 12px;
+        margin-left: 6px;
+        padding: 7px 8px;
+        font-size: 11px;
         font-weight: 700;
         color: #ffffff;
         background-color: #1d4ed8;
         background-image: linear-gradient(135deg, #1d4ed8 0%, #6d28d9 100%);
         border: 2px solid #93c5fd;
         border-radius: 12px;
-        letter-spacing: 0.3px;
+        letter-spacing: 0.2px;
     }
     .pwbtn:hover { background-image: linear-gradient(135deg, #1e40af 0%, #5b21b6 100%); }
+    .updatebtn {
+        float: right;
+        margin-left: 6px;
+        padding: 7px 8px;
+        font-size: 11px;
+        font-weight: 700;
+        color: #ffffff;
+        background-color: #c2410c;
+        background-image: linear-gradient(135deg, #c2410c 0%, #d97706 100%);
+        border: 2px solid #fdba74;
+        border-radius: 12px;
+        letter-spacing: 0.4px;
+    }
+    .updatebtn:hover { background-image: linear-gradient(135deg, #9a3412 0%, #b45309 100%); }
     .bonuspill {
         display: inline;
         background-color: #15803d;
@@ -417,8 +431,14 @@ Dim isAdminUser
 Dim bonusPath
 Dim helperScript
 Dim helperTask
+Dim updateStatusPath
+Dim appVersion
 Dim bonusSeconds
 Dim lastBonusSeen
+Dim updateInProgress
+Dim updateInitialStatus
+Dim updateLastStatus
+Dim updateStartedAt
 
 ' ------------------------------------------------------------
 ' Configuration: only @@TARGET_USER@@
@@ -428,6 +448,8 @@ maxGapSeconds = 15          ' ignore ticks paused longer than this (sleep/hibern
 bonusPath = "@@BONUS_PATH@@"
 helperScript = "@@HELPER_SCRIPT@@"
 helperTask = "@@HELPER_TASK@@"
+updateStatusPath = "@@UPDATE_STATUS_PATH@@"
+appVersion = "@@APP_VERSION@@"
 
 userNames(0) = "@@TARGET_USER@@"
 userPaths(0) = "@@TARGET_STATE_PATH@@"
@@ -445,6 +467,10 @@ Sub Window_OnLoad
     isAdminUser = IsCurrentUserAdmin()
     bonusSeconds = 0
     lastBonusSeen = -1
+    updateInProgress = False
+    updateInitialStatus = ""
+    updateLastStatus = ""
+    updateStartedAt = Empty
     bootTime = GetBootTime()
     LoadState
     LoadBonus
@@ -453,6 +479,7 @@ Sub Window_OnLoad
     RefreshFooter
     UpdateDashboard
     window.setInterval GetRef("UpdateDashboard"), 1000
+    window.setInterval GetRef("PollUpdateStatus"), 1000
 
     winW = 960
     winH = 700
@@ -562,7 +589,8 @@ Sub RefreshFooter
     End If
     html = html & " The timer resets automatically at midnight.<br />" & _
         "<b>Timer:</b> runs inside this app while " & u & " is the active user and saves progress every second. Keep this window open.<br />" & _
-        "<b>Alert:</b> a pop-up warning appears when only 15 minutes remain. When the limit is reached, the PC will hibernate."
+        "<b>Alert:</b> a pop-up warning appears when only 15 minutes remain. When the limit is reached, the PC will hibernate.<br />" & _
+        "<b>Version:</b> " & appVersion
     On Error Resume Next
     document.getElementById("footer").innerHTML = html
 End Sub
@@ -576,6 +604,7 @@ Sub WireControls
     If isAdminUser Then
         Set document.getElementById("btnPwOpen").onclick = GetRef("OnSetPassword")
     End If
+    Set document.getElementById("btnUpdate").onclick = GetRef("OnUpdateApp")
     Set document.getElementById("btnInfoOk").onclick = GetRef("HideInfo")
     On Error GoTo 0
 End Sub
@@ -639,6 +668,82 @@ Sub OnSetPassword
 End Sub
 
 ' ------------------------------------------------------------
+' Update the app from GitHub. Any account can click UPDATE; Windows
+' asks for administrator approval (UAC) before the elevated helper runs.
+' The helper downloads the latest package, installs it, and writes
+' update-status.txt, which PollUpdateStatus reads once per second.
+' ------------------------------------------------------------
+Sub OnUpdateApp
+    Dim args, shellApp
+    If updateInProgress Then
+        ShowInfo "Updating Daily Time Monitor", "An update is already in progress. Please wait for it to finish."
+        Exit Sub
+    End If
+    On Error Resume Next
+    updateInitialStatus = ReadTextFileAnsi(updateStatusPath)
+    updateLastStatus = ""
+    updateStartedAt = Now()
+    args = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File """ & helperScript & """ -Mode Update -TargetUser """ & userNames(0) & """"
+    Err.Clear
+    Set shellApp = CreateObject("Shell.Application")
+    shellApp.ShellExecute "powershell.exe", args, "", "runas", 1
+    If Err.Number <> 0 Then
+        updateInProgress = False
+        ShowInfo "Update Daily Time Monitor", "Windows administrator approval was cancelled, so the app was not updated."
+        Err.Clear
+        Exit Sub
+    End If
+    updateInProgress = True
+    ShowInfo "Updating Daily Time Monitor", "Starting the updater...<br /><br /><small>Approve the Windows administrator prompt if it appears. The latest version is downloaded from GitHub and the dashboard restarts when finished.</small>"
+    On Error GoTo 0
+End Sub
+
+Sub PollUpdateStatus
+    Dim raw, txt, lines, state, msg
+    If Not updateInProgress Then Exit Sub
+    If IsDate(updateStartedAt) Then
+        If DateDiff("s", updateStartedAt, Now()) > 300 Then
+            updateInProgress = False
+            ShowInfo "Update Daily Time Monitor", "The updater did not report back within 5 minutes. Check the secure helper log or try again."
+            Exit Sub
+        End If
+    End If
+    raw = ReadTextFileAnsi(updateStatusPath)
+    If Len(raw) = 0 Then Exit Sub
+    If raw = updateInitialStatus Then Exit Sub
+    If raw = updateLastStatus Then Exit Sub
+    updateLastStatus = raw
+    txt = Replace(raw, vbCr, "")
+    lines = Split(txt, vbLf)
+    state = ""
+    msg = ""
+    If UBound(lines) >= 0 Then state = Trim(lines(0))
+    If UBound(lines) >= 2 Then msg = Trim(lines(2))
+    If state = "RUNNING" Then
+        If Len(msg) = 0 Then msg = "Updating..."
+        ShowInfo "Updating Daily Time Monitor", HtmlEncode(msg) & "<br /><br /><small>Please wait. The dashboard will restart automatically when the update finishes.</small>"
+    ElseIf state = "OK" Then
+        updateInProgress = False
+        If Len(msg) = 0 Then msg = "Update installed."
+        ShowInfo "Update Complete", HtmlEncode(msg) & "<br /><br /><small>If you are viewing this window from an administrator account, close and reopen it to load the new version.</small>"
+    ElseIf state = "ERR" Then
+        updateInProgress = False
+        If Len(msg) = 0 Then msg = "The update failed."
+        ShowInfo "Update Failed", HtmlEncode(msg) & "<br /><br /><small>See C:\ProgramData\DailyTimeMonitor\" & HtmlEncode(userNames(0)) & "\secure\helper.log for details.</small>"
+    End If
+End Sub
+
+Function HtmlEncode(s)
+    Dim t
+    t = CStr(s)
+    t = Replace(t, "&", "&amp;")
+    t = Replace(t, "<", "&lt;")
+    t = Replace(t, ">", "&gt;")
+    t = Replace(t, """", "&quot;")
+    HtmlEncode = t
+End Function
+
+' ------------------------------------------------------------
 ' Windows account helpers
 ' ------------------------------------------------------------
 Function IsCurrentUserAdmin()
@@ -675,13 +780,14 @@ End Function
 ' Build @@TARGET_USER@@'s full-width tile
 ' ------------------------------------------------------------
 Sub BuildCards
-    Dim html, i, pwBtnHtml, currentAllowed
+    Dim html, i, pwBtnHtml, updateBtnHtml, currentAllowed
     currentAllowed = allowedSeconds + bonusSeconds
     If isAdminUser Then
         pwBtnHtml = "<button type='button' class='pwbtn' id='btnPwOpen'>SET / RESET PASSWORD</button>"
     Else
         pwBtnHtml = ""
     End If
+    updateBtnHtml = "<button type='button' class='updatebtn' id='btnUpdate'>UPDATE</button>"
     html = ""
     For i = 0 To UBound(userNames)
         html = html & "<div class='card' id='card_" & i & "'>" & _
@@ -691,6 +797,7 @@ Sub BuildCards
             "<span class='bonuspill empty' id='bonusPill_" & i & "'></span>" & _
             "<button type='button' class='allowbtn' id='allowBtn'>ALLOW MORE TIME</button>" & _
             pwBtnHtml & _
+            updateBtnHtml & _
             "</div>" & _
             "<div class='usedlabel'>ACTUAL TIME USED TODAY</div>" & _
             "<div class='used' id='used_" & i & "'>00:00:00</div>" & _

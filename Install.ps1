@@ -84,6 +84,7 @@ if (-not $isAdmin -and -not $DryRun) {
     exit
 }
 
+$installExitCode = 0
 try {
     # ------------------------------------------------------------------------
     # Ask for the target account
@@ -160,6 +161,17 @@ try {
     $helperScriptPath = Join-Path $toolsDir 'ParentHelper.ps1'
     $helperTaskName   = 'DailyTimeMonitor Parent Helper - ' + $targetName
 
+    $versionPath = Join-Path $scriptDir 'VERSION'
+    if (-not (Test-Path -LiteralPath $versionPath)) {
+        throw ('Version file not found: ' + $versionPath)
+    }
+    $appVersion = ([IO.File]::ReadAllText($versionPath, [Text.Encoding]::UTF8)).Trim()
+    if ([string]::IsNullOrWhiteSpace($appVersion)) {
+        throw 'Version file is empty.'
+    }
+    $updateStatusPath = Join-Path $userDataDir 'update-status.txt'
+    $updateDir        = Join-Path $dataRoot 'Update'
+
     $hh = [string][int][math]::Floor($allowedSeconds / 3600)
     $mm = [string][int][math]::Floor(($allowedSeconds % 3600) / 60)
     $ss = [string]($allowedSeconds % 60)
@@ -167,6 +179,7 @@ try {
 
     Write-Step ''
     Write-Step ('Account      : ' + $targetName) 'White'
+    Write-Step ('Version      : ' + $appVersion) 'White'
     Write-Step ('Daily limit  : ' + $Minutes + ' minutes (' + $limitText + ')') 'White'
     Write-Step ('App folder   : ' + $appDir) 'White'
     Write-Step ('Timer state  : ' + $statePath) 'White'
@@ -191,6 +204,8 @@ try {
     $html = $html.Replace('@@BONUS_PATH@@', $bonusPath)
     $html = $html.Replace('@@HELPER_SCRIPT@@', $helperScriptPath)
     $html = $html.Replace('@@HELPER_TASK@@', $helperTaskName)
+    $html = $html.Replace('@@UPDATE_STATUS_PATH@@', $updateStatusPath)
+    $html = $html.Replace('@@APP_VERSION@@', $appVersion)
 
     if ($html -match '@@[A-Z_]+@@') {
         throw 'The template still contains placeholders after rendering. The package may be corrupted.'
@@ -226,6 +241,7 @@ try {
 
     New-Item -ItemType Directory -Path $userDataDir -Force | Out-Null
     New-Item -ItemType Directory -Path $secureDir -Force | Out-Null
+    New-Item -ItemType Directory -Path $updateDir -Force | Out-Null
 
     # ------------------------------------------------------------------------
     # Parent helper data folders (ProgramData)
@@ -251,8 +267,12 @@ try {
     Set-AclRule -Path $helperScriptPath -Rules @('*S-1-5-18:F', '*S-1-5-32-544:F', '*S-1-5-32-545:RX')
     Set-AclRule -Path $userDataDir -Rules @('*S-1-5-18:(OI)(CI)F', '*S-1-5-32-544:(OI)(CI)F', '*S-1-5-32-545:(OI)(CI)RX')
     Set-AclRule -Path $secureDir -Rules @('*S-1-5-18:(OI)(CI)F', '*S-1-5-32-544:(OI)(CI)F') -Recurse
+    Set-AclRule -Path $updateDir -Rules @('*S-1-5-18:(OI)(CI)F', '*S-1-5-32-544:(OI)(CI)F') -Recurse
     if (Test-Path -LiteralPath $bonusPath) {
         Set-AclRule -Path $bonusPath -Rules @('*S-1-5-18:F', '*S-1-5-32-544:F', '*S-1-5-32-545:RX')
+    }
+    if (Test-Path -LiteralPath $updateStatusPath) {
+        Set-AclRule -Path $updateStatusPath -Rules @('*S-1-5-18:F', '*S-1-5-32-544:F', '*S-1-5-32-545:RX')
     }
     Write-Step 'Parent helper folders are ready (bonus is admin/SYSTEM-written, password hash is private).' 'Green'
 
@@ -360,6 +380,34 @@ try {
     $registered = $root.RegisterTaskDefinition($taskName, $task, 6, $taskUser, $null, 3)
     Write-Step ('Watchdog task registered: ' + $registered.Path) 'Green'
     Write-Log ('Task state: ' + $registered.State)
+
+    # Stop any existing dashboard for the target account so the newly deployed
+    # copy is loaded immediately instead of waiting for the old process to exit.
+    try {
+        $dashProcs = @(Get-CimInstance Win32_Process -Filter "Name='mshta.exe'" -ErrorAction SilentlyContinue | Where-Object {
+            $_.CommandLine -and ($_.CommandLine -like ('*' + $htaPath + '*'))
+        })
+        $stoppedAny = $false
+        foreach ($dp in $dashProcs) {
+            $owner = ''
+            try {
+                $o = Invoke-CimMethod -InputObject $dp -MethodName GetOwner -ErrorAction Stop
+                if ($o -and $o.ReturnValue -eq 0) { $owner = [string]$o.User }
+            } catch { }
+            if ($owner -ieq $targetName) {
+                try {
+                    Stop-Process -Id $dp.ProcessId -Force -ErrorAction Stop
+                    Write-Step ('Stopped previous dashboard process: ' + $dp.ProcessId) 'Yellow'
+                    $stoppedAny = $true
+                } catch {
+                    Write-Log ('Could not stop dashboard process ' + $dp.ProcessId + ': ' + $_.Exception.Message)
+                }
+            }
+        }
+        if ($stoppedAny) { Start-Sleep -Milliseconds 500 }
+    } catch {
+        Write-Log ('Dashboard process cleanup error: ' + $_.Exception.Message)
+    }
 
     # Start it now so an already-signed-in user gets the app immediately.
     $schtasks = Join-Path $env:SystemRoot 'System32\schtasks.exe'
@@ -487,6 +535,7 @@ try {
     Write-Step ('Allow More Time: open the app, click ALLOW MORE TIME, enter minutes and the parent password.') 'Cyan'
     Write-Step ('Set the parent password from an administrator account: launch the app there and click SET / RESET PASSWORD.') 'Cyan'
 } catch {
+    $installExitCode = 1
     Write-Step ''
     Write-Step ('ERROR: ' + $_.Exception.Message) 'Red'
     if ($_.ScriptStackTrace) { Write-Log $_.ScriptStackTrace }
@@ -497,3 +546,4 @@ try {
         Read-Host | Out-Null
     }
 }
+exit $installExitCode
