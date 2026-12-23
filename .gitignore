@@ -1,0 +1,11 @@
+# Installer logs and dry-run output
+Install-Result.txt
+Uninstall-Result.txt
+build/
+
+# Downloads / packaging
+*.zip
+
+# Windows junk
+Thumbs.db
+desktop.ini

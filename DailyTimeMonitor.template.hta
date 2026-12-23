@@ -1,0 +1,1091 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>@@APP_ID@@</title>
+<hta:application
+    id="app"
+    applicationname="@@APP_ID@@"
+    border="thin"
+    caption="yes"
+    maximizebutton="no"
+    minimizebutton="yes"
+    scroll="no"
+    showintaskbar="yes"
+    singleinstance="yes"
+/>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
+<style type="text/css">
+    html, body {
+        margin: 0;
+        padding: 0;
+        background-color: #071a33;
+        background-image: linear-gradient(135deg, #071a33 0%, #0b2b5b 55%, #2b1055 100%);
+        color: #e0f2fe;
+        font-family: "Segoe UI", Tahoma, Arial, sans-serif;
+        overflow: hidden;
+    }
+    body {
+        padding: 12px;
+    }
+    .header {
+        background-color: #0c2d6b;
+        background-image: linear-gradient(90deg, #0c2d6b 0%, #1d4ed8 55%, #7c3aed 100%);
+        border: 1px solid #38bdf8;
+        border-radius: 14px;
+        padding: 10px 16px;
+        margin-bottom: 10px;
+    }
+    .title {
+        font-size: 24px;
+        font-weight: 700;
+        color: #ffffff;
+        text-shadow: 0 1px 2px #000000;
+        letter-spacing: 0.3px;
+    }
+    .sub {
+        font-size: 13px;
+        color: #bae6fd;
+        margin-top: 3px;
+    }
+    .sub b {
+        color: #ffffff;
+    }
+    .headtable {
+        width: 100%;
+        border-collapse: collapse;
+    }
+    .headleft {
+        vertical-align: middle;
+    }
+    .headright {
+        width: 230px;
+        text-align: right;
+        vertical-align: middle;
+    }
+    .watch {
+        font-family: Consolas, "Courier New", monospace;
+        font-size: 42px;
+        font-weight: 700;
+        color: #fde047;
+        letter-spacing: 2px;
+        line-height: 1.0;
+        text-shadow: 0 2px 0 #713f12;
+    }
+    .watchlabel {
+        margin-top: 4px;
+        font-size: 10px;
+        font-weight: 700;
+        letter-spacing: 1.6px;
+        color: #67e8f9;
+    }
+    .card {
+        background-color: #0f3d91;
+        background-image: linear-gradient(135deg, #0f3d91 0%, #312e81 55%, #5b21b6 100%);
+        border: 2px solid #38bdf8;
+        border-radius: 18px;
+        padding: 14px 20px 12px 20px;
+        font-size: 13px;
+    }
+    .card.warn {
+        border-color: #fbbf24;
+        background-color: #78350f;
+        background-image: linear-gradient(135deg, #78350f 0%, #9a3412 55%, #7c2d12 100%);
+    }
+    .card.limit {
+        border-color: #f87171;
+        background-color: #7f1d1d;
+        background-image: linear-gradient(135deg, #7f1d1d 0%, #991b1b 55%, #581c87 100%);
+    }
+    .cardtop {
+        margin-bottom: 8px;
+        overflow: hidden;
+    }
+    .name {
+        display: inline;
+        font-size: 30px;
+        font-weight: 700;
+        color: #fef08a;
+        margin-right: 14px;
+    }
+    .allowpill {
+        display: inline;
+        background-color: #0891b2;
+        color: #ffffff;
+        border: 1px solid #67e8f9;
+        border-radius: 14px;
+        padding: 5px 12px;
+        font-size: 13px;
+        font-weight: 700;
+        letter-spacing: 0.4px;
+    }
+    .usedlabel {
+        margin-top: 8px;
+        color: #fde68a;
+        font-size: 13px;
+        font-weight: 700;
+        letter-spacing: 1px;
+    }
+    .used {
+        font-size: 52px;
+        font-weight: 700;
+        color: #fde047;
+        line-height: 1.05;
+        font-family: Consolas, "Courier New", monospace;
+        text-shadow: 0 2px 0 #713f12;
+    }
+    .barlabels {
+        margin-top: 6px;
+        color: #bae6fd;
+        font-size: 13px;
+        font-weight: 700;
+    }
+    .barlabels .right {
+        float: right;
+    }
+    .barlabels b {
+        color: #ffffff;
+    }
+    .bar-bg {
+        width: 100%;
+        height: 26px;
+        background-color: #081326;
+        border: 2px solid #67e8f9;
+        border-radius: 13px;
+        overflow: hidden;
+        margin-top: 6px;
+        box-sizing: border-box;
+    }
+    .bar-fill {
+        height: 24px;
+        width: 0%;
+        background-color: #22c55e;
+        background-image: linear-gradient(to right, #22c55e, #a3e635);
+    }
+    .bar-fill.warn {
+        background-color: #f59e0b;
+        background-image: linear-gradient(to right, #f59e0b, #fbbf24);
+    }
+    .bar-fill.limit {
+        background-color: #ef4444;
+        background-image: linear-gradient(to right, #ef4444, #fb7185);
+    }
+    .stats {
+        width: 100%;
+        margin-top: 10px;
+    }
+    .stat {
+        width: 33%;
+        padding: 8px 6px;
+        text-align: center;
+        border: 2px solid;
+        border-radius: 12px;
+    }
+    .allowedStat {
+        background-color: #075985;
+        border-color: #38bdf8;
+    }
+    .allowedStat .statValue {
+        color: #7dd3fc;
+    }
+    .usedStat {
+        background-color: #713f12;
+        border-color: #facc15;
+    }
+    .usedStat .statValue {
+        color: #fde047;
+    }
+    .remainStat {
+        background-color: #14532d;
+        border-color: #4ade80;
+    }
+    .remainStat .statValue {
+        color: #86efac;
+    }
+    .remainStat.warnBox {
+        background-color: #78350f;
+        border-color: #fbbf24;
+    }
+    .remainStat.warnBox .statValue {
+        color: #fde68a;
+    }
+    .remainStat.limitBox {
+        background-color: #7f1d1d;
+        border-color: #f87171;
+    }
+    .remainStat.limitBox .statValue {
+        color: #fecaca;
+    }
+    .statLabel {
+        font-size: 12px;
+        font-weight: 700;
+        letter-spacing: 0.8px;
+        color: #e0f2fe;
+    }
+    .statValue {
+        font-size: 26px;
+        font-weight: 700;
+        font-family: Consolas, "Courier New", monospace;
+        margin-top: 4px;
+    }
+    .status {
+        margin-top: 10px;
+        font-size: 17px;
+        font-weight: 700;
+        color: #a7f3d0;
+    }
+    .card.warn .status {
+        color: #fde68a;
+    }
+    .card.limit .status {
+        color: #fecaca;
+    }
+    .last {
+        margin-top: 6px;
+        font-size: 12px;
+        color: #c7d2fe;
+    }
+    .footer {
+        margin-top: 10px;
+        padding: 8px 12px;
+        background-color: #111c44;
+        border: 1px solid #7c3aed;
+        border-radius: 12px;
+        font-size: 11px;
+        color: #c7d2fe;
+        line-height: 1.45;
+    }
+    .footer b {
+        color: #fde68a;
+    }
+    .allowbtn, .pwbtn { font-family: inherit; cursor: pointer; }
+    .allowbtn {
+        float: right;
+        margin-left: 8px;
+        padding: 8px 16px;
+        font-size: 14px;
+        font-weight: 700;
+        color: #ffffff;
+        background-color: #16a34a;
+        background-image: linear-gradient(135deg, #16a34a 0%, #65a30d 100%);
+        border: 2px solid #bbf7d0;
+        border-radius: 12px;
+        letter-spacing: 0.4px;
+    }
+    .allowbtn:hover { background-image: linear-gradient(135deg, #15803d 0%, #4d7c0f 100%); }
+    .pwbtn {
+        float: right;
+        margin-left: 8px;
+        padding: 8px 12px;
+        font-size: 12px;
+        font-weight: 700;
+        color: #ffffff;
+        background-color: #1d4ed8;
+        background-image: linear-gradient(135deg, #1d4ed8 0%, #6d28d9 100%);
+        border: 2px solid #93c5fd;
+        border-radius: 12px;
+        letter-spacing: 0.3px;
+    }
+    .pwbtn:hover { background-image: linear-gradient(135deg, #1e40af 0%, #5b21b6 100%); }
+    .bonuspill {
+        display: inline;
+        background-color: #15803d;
+        color: #dcfce7;
+        border: 1px solid #86efac;
+        border-radius: 14px;
+        padding: 5px 12px;
+        font-size: 13px;
+        font-weight: 700;
+        letter-spacing: 0.4px;
+        margin-left: 6px;
+    }
+    .bonuspill.empty { display: none; }
+    .overlay {
+        display: none;
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        background-color: #020617;
+        z-index: 1000;
+    }
+    .modal {
+        display: none;
+        position: absolute;
+        top: 190px;
+        left: 50%;
+        width: 420px;
+        margin-left: -210px;
+        box-sizing: border-box;
+        padding: 18px 20px 16px 20px;
+        background-color: #0b1f44;
+        background-image: linear-gradient(160deg, #0b1f44 0%, #1e1b4b 60%, #3b0764 100%);
+        border: 2px solid #38bdf8;
+        border-radius: 16px;
+        color: #e0f2fe;
+        font-size: 13px;
+        box-shadow: 0 10px 30px #000000;
+    }
+    .modalTitle { font-size: 20px; font-weight: 700; color: #fef08a; margin-bottom: 4px; }
+    .modalSub { font-size: 12px; color: #bae6fd; margin-bottom: 14px; }
+    .field { margin-bottom: 12px; }
+    .field label {
+        display: block;
+        font-size: 12px;
+        font-weight: 700;
+        color: #bae6fd;
+        margin-bottom: 5px;
+        letter-spacing: 0.5px;
+    }
+    .txtbox {
+        width: 100%;
+        box-sizing: border-box;
+        padding: 9px 10px;
+        font-size: 18px;
+        font-family: Consolas, "Courier New", monospace;
+        background-color: #06122a;
+        color: #ffffff;
+        border: 2px solid #38bdf8;
+        border-radius: 10px;
+    }
+    .txtbox:focus { border-color: #fde047; }
+    .msg {
+        min-height: 18px;
+        margin: 2px 0 8px 0;
+        font-size: 12px;
+        font-weight: 700;
+        color: #c7d2fe;
+        line-height: 1.4;
+    }
+    .msg.ok { color: #86efac; }
+    .msg.err { color: #fca5a5; }
+    .btnrow { margin-top: 6px; }
+    .btnPrimary {
+        font-family: inherit;
+        cursor: pointer;
+        margin-right: 8px;
+        padding: 9px 18px;
+        font-size: 14px;
+        font-weight: 700;
+        color: #ffffff;
+        background-color: #16a34a;
+        background-image: linear-gradient(135deg, #16a34a 0%, #65a30d 100%);
+        border: 2px solid #bbf7d0;
+        border-radius: 10px;
+    }
+    .btnPrimary:hover { background-image: linear-gradient(135deg, #15803d 0%, #4d7c0f 100%); }
+    .btnSecondary {
+        font-family: inherit;
+        cursor: pointer;
+        padding: 9px 18px;
+        font-size: 14px;
+        font-weight: 700;
+        color: #e2e8f0;
+        background-color: #334155;
+        border: 2px solid #94a3b8;
+        border-radius: 10px;
+    }
+    .btnSecondary:hover { background-color: #475569; }
+</style>
+<script language="JScript">
+// Lock the window for @@TARGET_USER@@ so clicking X (or Alt+F4) does not close the app.
+window.onbeforeunload = function () {
+    try {
+        var sh = new ActiveXObject("WScript.Shell");
+        var user = sh.ExpandEnvironmentStrings("%USERNAME%").toLowerCase();
+        if (user === "@@TARGET_USER@@".toLowerCase()) {
+            return false;
+        }
+    } catch (e) {}
+};
+</script>
+<script language="VBScript">
+Option Explicit
+
+Dim allowedSeconds
+Dim maxGapSeconds
+Dim bootTime
+Dim userNames(0)
+Dim userPaths(0)
+Dim alerted(0)
+Dim accumulated
+Dim currentDate
+Dim lastTick
+Dim lastHibernateAt
+Dim ownUserName
+Dim isAdminUser
+Dim bonusPath
+Dim helperScript
+Dim helperTask
+Dim bonusSeconds
+Dim lastBonusSeen
+
+' ------------------------------------------------------------
+' Configuration: only @@TARGET_USER@@
+' ------------------------------------------------------------
+allowedSeconds = @@ALLOWED_SECONDS@@       ' daily base allowance in seconds
+maxGapSeconds = 15          ' ignore ticks paused longer than this (sleep/hibernate)
+bonusPath = "@@BONUS_PATH@@"
+helperScript = "@@HELPER_SCRIPT@@"
+helperTask = "@@HELPER_TASK@@"
+
+userNames(0) = "@@TARGET_USER@@"
+userPaths(0) = "@@TARGET_STATE_PATH@@"
+
+' ------------------------------------------------------------
+' Window load
+' ------------------------------------------------------------
+Sub Window_OnLoad
+    Dim winX, winY, winW, winH
+
+    On Error Resume Next
+    Randomize
+    alerted(0) = False
+    ownUserName = LCase(GetOwnUserName())
+    isAdminUser = IsCurrentUserAdmin()
+    bonusSeconds = 0
+    lastBonusSeen = -1
+    bootTime = GetBootTime()
+    LoadState
+    LoadBonus
+    BuildCards
+    WireControls
+    RefreshFooter
+    UpdateDashboard
+    window.setInterval GetRef("UpdateDashboard"), 1000
+
+    winW = 960
+    winH = 700
+    If screen.availWidth < (winW + 40) Then winW = screen.availWidth - 40
+    If screen.availHeight < (winH + 44) Then winH = screen.availHeight - 44
+    window.resizeTo winW, winH
+    winX = (screen.availWidth - winW) \ 2
+    winY = (screen.availHeight - winH) \ 2
+    If winX < 0 Then winX = 0
+    If winY < 0 Then winY = 0
+    window.moveTo winX, winY
+    On Error GoTo 0
+End Sub
+
+' ------------------------------------------------------------
+' Load saved state from today's state file
+' ------------------------------------------------------------
+Sub LoadState
+    Dim stateText, parts, dateStr, secStr, nowT, todayStr
+
+    nowT = Now()
+    todayStr = FormatDateISO(nowT)
+    currentDate = todayStr
+    accumulated = 0
+    lastHibernateAt = Empty
+
+    stateText = GetState(userPaths(0))
+    If Len(stateText) > 0 Then
+        parts = Split(stateText, "|")
+        If UBound(parts) >= 1 Then
+            dateStr = parts(0)
+            secStr = parts(1)
+            If dateStr = todayStr Then
+                If IsNumeric(secStr) Then accumulated = CDbl(secStr)
+            End If
+        End If
+    End If
+    If accumulated < 0 Then accumulated = 0
+    lastTick = nowT
+End Sub
+
+' ------------------------------------------------------------
+' Load today's extra minutes from the admin-protected bonus file
+' ------------------------------------------------------------
+Sub LoadBonus
+    Dim fso, f, txt, lines, i, dateStr, secStr, todayStr, val
+
+    todayStr = FormatDateISO(Now())
+    On Error Resume Next
+    If Len(bonusPath) = 0 Then
+        bonusSeconds = 0
+        Exit Sub
+    End If
+    Set fso = CreateObject("Scripting.FileSystemObject")
+    If Not fso.FileExists(bonusPath) Then
+        bonusSeconds = 0
+        On Error GoTo 0
+        Exit Sub
+    End If
+    Set f = fso.OpenTextFile(bonusPath, 1, False, 0)
+    If Err.Number <> 0 Then
+        ' Keep the previous value on a transient read error (for example while the helper replaces the file).
+        Err.Clear
+        On Error GoTo 0
+        Exit Sub
+    End If
+    txt = f.ReadAll()
+    f.Close()
+    On Error GoTo 0
+    If Len(txt) = 0 Then Exit Sub
+
+    txt = Replace(txt, vbCr, "")
+    lines = Split(txt, vbLf)
+    dateStr = ""
+    secStr = ""
+    For i = 0 To UBound(lines)
+        If Len(Trim(lines(i))) > 0 Then
+            If dateStr = "" Then
+                dateStr = Trim(lines(i))
+            ElseIf secStr = "" Then
+                secStr = Trim(lines(i))
+            End If
+        End If
+    Next
+    If dateStr = todayStr And IsNumeric(secStr) Then
+        val = CDbl(secStr)
+        If val > 0 Then
+            bonusSeconds = Int(val)
+        Else
+            bonusSeconds = 0
+        End If
+    Else
+        bonusSeconds = 0
+    End If
+    If bonusSeconds > 86400 Then bonusSeconds = 86400
+End Sub
+
+' ------------------------------------------------------------
+' Footer text (reflects today's extra time)
+' ------------------------------------------------------------
+Sub RefreshFooter
+    Dim html, u
+    u = userNames(0)
+    html = "<b>Allowed time for " & u & ":</b> " & FormatDuration(allowedSeconds + bonusSeconds) & " per day."
+    If bonusSeconds > 0 Then
+        html = html & " This includes <b>+" & FormatDuration(bonusSeconds) & "</b> extra time granted for today (" & FormatDuration(allowedSeconds) & " base)."
+    End If
+    html = html & " The timer resets automatically at midnight.<br />" & _
+        "<b>Timer:</b> runs inside this app while " & u & " is the active user and saves progress every second. Keep this window open.<br />" & _
+        "<b>Alert:</b> a pop-up warning appears when only 15 minutes remain. When the limit is reached, the PC will hibernate."
+    On Error Resume Next
+    document.getElementById("footer").innerHTML = html
+End Sub
+
+' ------------------------------------------------------------
+' Wire buttons to VBScript handlers (avoids mixed JScript/VBScript issues)
+' ------------------------------------------------------------
+Sub WireControls
+    On Error Resume Next
+    Set document.getElementById("allowBtn").onclick = GetRef("OnAllowMoreTime")
+    If isAdminUser Then
+        Set document.getElementById("btnPwOpen").onclick = GetRef("OnSetPassword")
+    End If
+    Set document.getElementById("btnInfoOk").onclick = GetRef("HideInfo")
+    On Error GoTo 0
+End Sub
+
+' ------------------------------------------------------------
+' In-app message box (used for errors / status only)
+' ------------------------------------------------------------
+Sub ShowInfo(title, msg)
+    On Error Resume Next
+    document.getElementById("infoTitle").innerHTML = title
+    document.getElementById("infoMessage").innerHTML = msg
+    document.getElementById("infoOverlay").style.display = "block"
+    document.getElementById("infoModal").style.display = "block"
+    document.getElementById("btnInfoOk").focus
+    On Error GoTo 0
+End Sub
+
+Sub HideInfo
+    On Error Resume Next
+    document.getElementById("infoOverlay").style.display = "none"
+    document.getElementById("infoModal").style.display = "none"
+    On Error GoTo 0
+End Sub
+
+' ------------------------------------------------------------
+' Allow More Time: ask the hidden SYSTEM helper to open its parent window.
+' The helper checks the password itself and writes today's bonus.txt; this
+' dashboard picks up the change on its next one-second refresh.
+' ------------------------------------------------------------
+Sub OnAllowMoreTime
+    Dim sh, rc
+    On Error Resume Next
+    Set sh = CreateObject("WScript.Shell")
+    Err.Clear
+    rc = sh.Run("schtasks.exe /run /tn """ & helperTask & """", 0, True)
+    If Err.Number <> 0 Or rc <> 0 Then
+        ShowInfo "Allow More Time", "Could not open the parent approval window. Run the installer again." & _
+            "<br /><br /><small>Details: task """ & helperTask & """, result " & CStr(rc) & ".</small>"
+        Err.Clear
+    End If
+    On Error GoTo 0
+End Sub
+
+' ------------------------------------------------------------
+' Set / Reset parent password: only shown to administrator accounts; Windows
+' asks for administrator approval (UAC) before the helper window opens.
+' ------------------------------------------------------------
+Sub OnSetPassword
+    Dim args, shellApp
+    If Not isAdminUser Then Exit Sub
+    On Error Resume Next
+    args = "-NoProfile -STA -ExecutionPolicy Bypass -WindowStyle Hidden -File """ & helperScript & """ -Mode SetPasswordDialog -TargetUser """ & userNames(0) & """"
+    Err.Clear
+    Set shellApp = CreateObject("Shell.Application")
+    shellApp.ShellExecute "powershell.exe", args, "", "runas", 1
+    If Err.Number <> 0 Then
+        ShowInfo "Set / Reset Parent Password", "Windows administrator approval was cancelled, so the password was not changed."
+        Err.Clear
+    End If
+    On Error GoTo 0
+End Sub
+
+' ------------------------------------------------------------
+' Windows account helpers
+' ------------------------------------------------------------
+Function IsCurrentUserAdmin()
+    Dim sh, fso, tmp, rc, txt
+    IsCurrentUserAdmin = False
+    On Error Resume Next
+    Set sh = CreateObject("WScript.Shell")
+    Set fso = CreateObject("Scripting.FileSystemObject")
+    tmp = fso.GetSpecialFolder(2).Path & "\" & fso.GetTempName()
+    rc = sh.Run("cmd.exe /c whoami /groups > """ & tmp & """ 2>&1", 0, True)
+    If fso.FileExists(tmp) Then
+        txt = ReadTextFileAnsi(tmp)
+        fso.DeleteFile tmp, True
+        If InStr(txt, "S-1-5-32-544") > 0 Then IsCurrentUserAdmin = True
+    End If
+    On Error GoTo 0
+End Function
+
+Function ReadTextFileAnsi(path)
+    Dim fso, f
+    ReadTextFileAnsi = ""
+    On Error Resume Next
+    Set fso = CreateObject("Scripting.FileSystemObject")
+    If Not fso.FileExists(path) Then Exit Function
+    Set f = fso.OpenTextFile(path, 1, False, 0)
+    If Err.Number <> 0 Then Exit Function
+    ReadTextFileAnsi = f.ReadAll()
+    f.Close
+    On Error GoTo 0
+End Function
+
+
+' ------------------------------------------------------------
+' Build @@TARGET_USER@@'s full-width tile
+' ------------------------------------------------------------
+Sub BuildCards
+    Dim html, i, pwBtnHtml, currentAllowed
+    currentAllowed = allowedSeconds + bonusSeconds
+    If isAdminUser Then
+        pwBtnHtml = "<button type='button' class='pwbtn' id='btnPwOpen'>SET / RESET PASSWORD</button>"
+    Else
+        pwBtnHtml = ""
+    End If
+    html = ""
+    For i = 0 To UBound(userNames)
+        html = html & "<div class='card' id='card_" & i & "'>" & _
+            "<div class='cardtop'>" & _
+            "<span class='name'>" & userNames(i) & "</span>" & _
+            "<span class='allowpill' id='allowPill_" & i & "'>ALLOWED TODAY: " & FormatDuration(currentAllowed) & "</span>" & _
+            "<span class='bonuspill empty' id='bonusPill_" & i & "'></span>" & _
+            "<button type='button' class='allowbtn' id='allowBtn'>ALLOW MORE TIME</button>" & _
+            pwBtnHtml & _
+            "</div>" & _
+            "<div class='usedlabel'>ACTUAL TIME USED TODAY</div>" & _
+            "<div class='used' id='used_" & i & "'>00:00:00</div>" & _
+            "<div class='barlabels'><span>USED: <b id='barUsedLabel_" & i & "'>00:00:00</b></span><span class='right'>ALLOWED: <b id='barAllowed_" & i & "'>" & FormatDuration(currentAllowed) & "</b></span></div>" & _
+            "<div class='bar-bg'><div class='bar-fill' id='bar_" & i & "'></div></div>" & _
+            "<table class='stats' cellspacing='8' cellpadding='0'><tr>" & _
+            "<td class='stat allowedStat'><div class='statLabel'>ALLOWED TIME</div><div class='statValue' id='allowed_" & i & "'>" & FormatDuration(currentAllowed) & "</div></td>" & _
+            "<td class='stat usedStat'><div class='statLabel'>ACTUAL USED</div><div class='statValue' id='usedBox_" & i & "'>00:00:00</div></td>" & _
+            "<td class='stat remainStat' id='remainBox_" & i & "'><div class='statLabel'>REMAINING</div><div class='statValue' id='remaining_" & i & "'>" & FormatDuration(currentAllowed) & "</div></td>" & _
+            "</tr></table>" & _
+            "<div class='status' id='status_" & i & "'>Loading...</div>" & _
+            "<div class='last' id='last_" & i & "'></div>" & _
+            "</div>"
+    Next
+    document.getElementById("cards").innerHTML = html
+End Sub
+
+' ------------------------------------------------------------
+' Refresh dashboard and run the timer (@@TARGET_USER@@'s own instance only)
+' ------------------------------------------------------------
+Sub UpdateDashboard
+    Dim nowT, todayStr, currentUser, i
+    Dim stateText, parts, dateStr, secStr
+    Dim used, remaining, pct, lastMod
+    Dim card, usedEl, barEl, statusEl, lastEl, usedBoxEl, remainEl, remBoxEl, barUsedEl
+    Dim allowedEl, allowedPillEl, bonusPillEl, barAllowedEl, effectiveAllowed
+    Dim limitReached, alertMsg, upSec
+    Dim delta, isTargetActive, isOwner
+    Dim alertStart, alertElapsed, popupShell
+
+    On Error Resume Next
+
+    nowT = Now()
+    todayStr = FormatDateISO(nowT)
+    currentUser = GetCurrentUser()
+    isTargetActive = (LCase(currentUser) = LCase("@@TARGET_USER@@") And ownUserName = LCase("@@TARGET_USER@@"))
+    isOwner = (ownUserName = LCase("@@TARGET_USER@@"))
+
+    ' ----- Today's extra time (admin-protected bonus.txt) -----
+    LoadBonus
+    If bonusSeconds <> lastBonusSeen Then
+        For i = 0 To UBound(alerted)
+            alerted(i) = False
+        Next
+        lastBonusSeen = bonusSeconds
+        RefreshFooter
+    End If
+    effectiveAllowed = allowedSeconds + bonusSeconds
+
+    ' ----- Timer engine (only in @@TARGET_USER@@'s own session) -----
+    If isOwner Then
+        If todayStr <> currentDate Then
+            currentDate = todayStr
+            accumulated = 0
+            alerted(0) = False
+            lastHibernateAt = Empty
+        End If
+
+        delta = 0
+        If IsDate(lastTick) Then delta = DateDiff("s", lastTick, nowT)
+        If delta < 0 Then delta = 0
+        If isTargetActive And delta > 0 And delta <= maxGapSeconds Then
+            accumulated = accumulated + delta
+        End If
+        lastTick = nowT
+    End If
+
+    document.getElementById("clock").innerHTML = "Date: <b>" & FormatDateTime(nowT, vbLongDate) & "</b>"
+    document.getElementById("watch").innerHTML = FormatWatchTime(nowT)
+
+    If IsDate(bootTime) Then
+        upSec = DateDiff("s", bootTime, nowT)
+        If upSec < 0 Then upSec = 0
+        document.getElementById("uptime").innerHTML = "PC has been running for: <b>" & FormatDuration(upSec) & "</b>"
+    Else
+        document.getElementById("uptime").innerHTML = "PC has been running for: <b>unavailable</b>"
+    End If
+
+    If Len(currentUser) > 0 Then
+        document.getElementById("session").innerHTML = "Current session: <b>" & currentUser & "</b>"
+    Else
+        document.getElementById("session").innerHTML = "Current session: <b>unknown</b>"
+    End If
+
+    For i = 0 To UBound(userNames)
+        ' @@TARGET_USER@@'s own app uses its in-memory timer; other sessions read the saved state.
+        used = 0
+        If isOwner Then
+            used = accumulated
+        Else
+            stateText = GetState(userPaths(i))
+            If Len(stateText) > 0 Then
+                parts = Split(stateText, "|")
+                If UBound(parts) >= 1 Then
+                    dateStr = parts(0)
+                    secStr = parts(1)
+                    If dateStr = todayStr Then
+                        If IsNumeric(secStr) Then used = CDbl(secStr)
+                    End If
+                End If
+            End If
+        End If
+
+        If used < 0 Then used = 0
+        remaining = effectiveAllowed - used
+        If remaining < 0 Then remaining = 0
+        pct = 0
+        If effectiveAllowed > 0 Then pct = (used / effectiveAllowed) * 100
+        If pct > 100 Then pct = 100
+        limitReached = (remaining <= 0)
+        If remaining > 900 Then alerted(i) = False
+
+        Set card = document.getElementById("card_" & i)
+        Set usedEl = document.getElementById("used_" & i)
+        Set usedBoxEl = document.getElementById("usedBox_" & i)
+        Set remainEl = document.getElementById("remaining_" & i)
+        Set remBoxEl = document.getElementById("remainBox_" & i)
+        Set barEl = document.getElementById("bar_" & i)
+        Set barUsedEl = document.getElementById("barUsedLabel_" & i)
+        Set allowedEl = document.getElementById("allowed_" & i)
+        Set allowedPillEl = document.getElementById("allowPill_" & i)
+        Set bonusPillEl = document.getElementById("bonusPill_" & i)
+        Set barAllowedEl = document.getElementById("barAllowed_" & i)
+        Set statusEl = document.getElementById("status_" & i)
+        Set lastEl = document.getElementById("last_" & i)
+
+        If Not IsNull(usedEl) Then
+            usedEl.innerHTML = FormatDuration(used)
+            usedBoxEl.innerHTML = FormatDuration(used)
+            remainEl.innerHTML = FormatDuration(remaining)
+            barUsedEl.innerHTML = FormatDuration(used)
+            barEl.style.width = pct & "%"
+            allowedEl.innerHTML = FormatDuration(effectiveAllowed)
+            allowedPillEl.innerHTML = "ALLOWED TODAY: " & FormatDuration(effectiveAllowed)
+            barAllowedEl.innerHTML = FormatDuration(effectiveAllowed)
+            If bonusSeconds > 0 Then
+                bonusPillEl.innerHTML = "+" & FormatDuration(bonusSeconds) & " EXTRA TODAY"
+                bonusPillEl.className = "bonuspill"
+            Else
+                bonusPillEl.innerHTML = ""
+                bonusPillEl.className = "bonuspill empty"
+            End If
+
+            If limitReached Then
+                card.className = "card limit"
+                barEl.className = "bar-fill limit"
+                remBoxEl.className = "stat remainStat limitBox"
+                statusEl.innerHTML = "TIME IS UP - hibernating the PC"
+
+                If isOwner And isTargetActive Then
+                    If Not IsDate(lastHibernateAt) Then
+                        IssueHibernate nowT
+                    ElseIf DateDiff("s", lastHibernateAt, nowT) >= 20 Then
+                        IssueHibernate nowT
+                    End If
+                End If
+            ElseIf remaining <= 900 Then
+                card.className = "card warn"
+                barEl.className = "bar-fill warn"
+                remBoxEl.className = "stat remainStat warnBox"
+                statusEl.innerHTML = "Only " & FormatDuration(remaining) & " left!"
+
+                If Not alerted(i) Then
+                    If isOwner And isTargetActive Then
+                        alerted(i) = True
+                        alertMsg = userNames(i) & " has only " & FormatDuration(remaining) & " of screen time left today."
+                        alertStart = Now()
+                        Set popupShell = CreateObject("WScript.Shell")
+                        popupShell.Popup alertMsg, 20, "Screen Time Alert", 4144
+                        alertElapsed = DateDiff("s", alertStart, Now())
+                        If alertElapsed > 0 Then accumulated = accumulated + alertElapsed
+                        lastTick = Now()
+                    End If
+                End If
+            Else
+                card.className = "card"
+                barEl.className = "bar-fill"
+                remBoxEl.className = "stat remainStat"
+                statusEl.innerHTML = "Remaining: " & FormatDuration(remaining)
+            End If
+
+            If isOwner Then
+                If isTargetActive Then
+                    lastEl.innerHTML = "Timer is running and saving live."
+                Else
+                    lastEl.innerHTML = "Timer paused: " & userNames(i) & " is not the active user."
+                End If
+            Else
+                lastMod = GetFileModified(userPaths(i))
+                If IsDate(lastMod) Then
+                    lastEl.innerHTML = "Showing " & userNames(i) & "'s saved time. Last update: " & FormatDateTime(lastMod, vbLongTime)
+                Else
+                    lastEl.innerHTML = "No timer data yet (or no access) for " & userNames(i)
+                End If
+            End If
+        End If
+    Next
+
+    If isOwner Then SaveState Now()
+
+    On Error GoTo 0
+End Sub
+
+' ------------------------------------------------------------
+' Hibernate the PC (called only in @@TARGET_USER@@'s active session at limit)
+' ------------------------------------------------------------
+Sub IssueHibernate(nowT)
+    Dim sh
+    On Error Resume Next
+    Set sh = CreateObject("WScript.Shell")
+    sh.Run "shutdown.exe /h", 0, False
+    lastHibernateAt = nowT
+    On Error GoTo 0
+End Sub
+
+' ------------------------------------------------------------
+' Save state.txt (date / accumulated seconds / last update)
+' ------------------------------------------------------------
+Sub SaveState(nowT)
+    Dim fso, f, path, dirPath, ts
+    On Error Resume Next
+    path = userPaths(0)
+    Set fso = CreateObject("Scripting.FileSystemObject")
+    dirPath = fso.GetParentFolderName(path)
+    If Not fso.FolderExists(dirPath) Then fso.CreateFolder dirPath
+    Set f = fso.CreateTextFile(path, True)
+    If Err.Number <> 0 Then Exit Sub
+    ts = FormatDateISO(nowT) & "T" & Right("0" & Hour(nowT), 2) & ":" & Right("0" & Minute(nowT), 2) & ":" & Right("0" & Second(nowT), 2)
+    f.WriteLine FormatDateISO(nowT)
+    f.WriteLine CStr(accumulated)
+    f.WriteLine ts
+    f.Close
+    On Error GoTo 0
+End Sub
+
+' ------------------------------------------------------------
+' Get this app instance's Windows username
+' ------------------------------------------------------------
+Function GetOwnUserName()
+    Dim sh
+    On Error Resume Next
+    Set sh = CreateObject("WScript.Shell")
+    GetOwnUserName = sh.ExpandEnvironmentStrings("%USERNAME%")
+    On Error GoTo 0
+End Function
+
+' ------------------------------------------------------------
+' Read state.txt (date|seconds|last run)
+' ------------------------------------------------------------
+Function GetState(path)
+    Dim fso, f, txt, lines, i
+    Dim dateStr, secStr, lastStr
+
+    GetState = ""
+    On Error Resume Next
+    Set fso = CreateObject("Scripting.FileSystemObject")
+    If Not fso.FileExists(path) Then
+        On Error GoTo 0
+        Exit Function
+    End If
+    Set f = fso.OpenTextFile(path, 1, False)
+    If Err.Number <> 0 Then
+        On Error GoTo 0
+        Exit Function
+    End If
+    txt = f.ReadAll()
+    f.Close()
+    On Error GoTo 0
+
+    txt = Replace(txt, vbCr, "")
+    lines = Split(txt, vbLf)
+    dateStr = ""
+    secStr = ""
+    lastStr = ""
+    For i = 0 To UBound(lines)
+        If Len(Trim(lines(i))) > 0 Then
+            If dateStr = "" Then
+                dateStr = Trim(lines(i))
+            ElseIf secStr = "" Then
+                secStr = Trim(lines(i))
+            ElseIf lastStr = "" Then
+                lastStr = Trim(lines(i))
+            End If
+        End If
+    Next
+    GetState = dateStr & "|" & secStr & "|" & lastStr
+End Function
+
+' ------------------------------------------------------------
+' File last-modified time
+' ------------------------------------------------------------
+Function GetFileModified(path)
+    Dim fso, f
+    GetFileModified = Empty
+    On Error Resume Next
+    Set fso = CreateObject("Scripting.FileSystemObject")
+    If fso.FileExists(path) Then
+        Set f = fso.GetFile(path)
+        GetFileModified = f.DateLastModified
+    End If
+    On Error GoTo 0
+End Function
+
+' ------------------------------------------------------------
+' Currently active console user (without domain)
+' ------------------------------------------------------------
+Function GetCurrentUser()
+    Dim wmi, col, obj, s
+    s = ""
+    On Error Resume Next
+    Set wmi = GetObject("winmgmts:\\.\root\cimv2")
+    Set col = wmi.ExecQuery("SELECT UserName FROM Win32_ComputerSystem")
+    For Each obj In col
+        If Not IsNull(obj.UserName) Then s = obj.UserName
+    Next
+    If InStr(s, "\") > 0 Then
+        s = Mid(s, InStrRev(s, "\") + 1)
+    End If
+    GetCurrentUser = s
+    On Error GoTo 0
+End Function
+
+' ------------------------------------------------------------
+' Last boot time
+' ------------------------------------------------------------
+Function GetBootTime()
+    Dim wmi, col, obj, dt
+    GetBootTime = Empty
+    On Error Resume Next
+    Set wmi = GetObject("winmgmts:\\.\root\cimv2")
+    Set col = wmi.ExecQuery("SELECT LastBootUpTime FROM Win32_OperatingSystem")
+    For Each obj In col
+        Set dt = CreateObject("WbemScripting.SWbemDateTime")
+        dt.Value = obj.LastBootUpTime
+        GetBootTime = dt.GetVarDate(True)
+    Next
+    On Error GoTo 0
+End Function
+
+' ------------------------------------------------------------
+' Formatting helpers
+' ------------------------------------------------------------
+Function FormatDuration(sec)
+    Dim h, m, s
+    If Not IsNumeric(sec) Then
+        FormatDuration = "00:00:00"
+        Exit Function
+    End If
+    sec = Int(sec)
+    If sec < 0 Then sec = 0
+    h = Int(sec / 3600)
+    m = Int((sec Mod 3600) / 60)
+    s = sec Mod 60
+    FormatDuration = Right("0" & h, 2) & ":" & Right("0" & m, 2) & ":" & Right("0" & s, 2)
+End Function
+
+Function FormatDateISO(d)
+    FormatDateISO = Year(d) & "-" & Right("0" & Month(d), 2) & "-" & Right("0" & Day(d), 2)
+End Function
+
+Function FormatWatchTime(d)
+    FormatWatchTime = Right("0" & Hour(d), 2) & ":" & Right("0" & Minute(d), 2) & ":" & Right("0" & Second(d), 2)
+End Function
+</script>
+</head>
+<body>
+    <div class="header">
+        <table class="headtable" cellspacing="0" cellpadding="0">
+            <tr>
+                <td class="headleft">
+                    <div class="title">Daily PC Time Monitor</div>
+                    <div class="sub" id="clock"></div>
+                    <div class="sub" id="uptime"></div>
+                    <div class="sub" id="session"></div>
+                </td>
+                <td class="headright">
+                    <div class="watch" id="watch">00:00:00</div>
+                    <div class="watchlabel">LIVE DIGITAL CLOCK</div>
+                </td>
+            </tr>
+        </table>
+    </div>
+
+    <div id="cards"></div>
+
+    <div class="footer" id="footer"></div>
+
+    <div class="overlay" id="infoOverlay">
+        <div class="modal" id="infoModal">
+            <div class="modalTitle" id="infoTitle"></div>
+            <div class="msg" id="infoMessage" style="font-size: 13px; color: #e0f2fe; margin-bottom: 14px;"></div>
+            <div class="btnrow">
+                <button type="button" class="btnPrimary" id="btnInfoOk">OK</button>
+            </div>
+        </div>
+    </div>
+</body>
+</html>

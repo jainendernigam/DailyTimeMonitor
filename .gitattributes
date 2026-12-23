@@ -1,0 +1,4 @@
+* text=auto
+*.cmd -text
+*.ps1 -text
+*.hta -text
