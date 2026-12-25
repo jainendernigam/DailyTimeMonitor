@@ -25,9 +25,9 @@ It runs entirely on the PC - no account, no cloud service, no internet connectio
 ## Features
 
 - **Live dashboard** - large digital clock, allowed / used / remaining boxes, and a colour-changing progress bar.
-- **Counts real usage only** - the timer runs only while the limited account is signed in *and* is the active console user. Switching to another user or locking the PC pauses it.
+- **Counts real usage only** - the timer runs only while the limited account is signed in *and* is the active console user with the sign-in/lock screen not showing. Switching to another user or locking the PC pauses it.
 - **15-minute warning** - the tile turns amber and a pop-up alert appears.
-- **Automatic hibernation** - at the daily limit the PC hibernates (`shutdown /h`). Waking requires the account password (the installer turns on "require sign-in on wake").
+- **Automatic hibernation** - at the daily limit the PC hibernates (`shutdown /h`). Waking requires the account password (the installer turns on "require sign-in on wake"). After the PC is woken or restarted, it does **not** hibernate again at the sign-in/lock screen: it only hibernates again when the limited account logs in (or unlocks) and becomes the active user, so an administrator can still use the PC.
 - **Resets at midnight** - each day starts fresh automatically.
 - **Hard to close** - clicking the X / Alt+F4 is ignored for the limited account, and an admin-protected Scheduled Task restarts the app within one minute if it is force-ended.
 - **Autostart at sign-in** - desktop shortcut plus a Startup shortcut plus the watchdog task.
@@ -143,7 +143,7 @@ Notes:
 - Time is added only when the app's own Windows user **is** the limited account **and** that account is the active console user.
 - If the gap between ticks is longer than 15 seconds (sleep, hibernate, clock change), that gap is ignored rather than counted.
 - When 15 minutes (900 s) remain, the tile turns amber and a 20-second pop-up alert is shown once.
-- When the limit is reached, the tile turns red and the PC hibernates. Signs of life are checked every second; if the PC is woken while the limit is still reached that day, it hibernates again.
+- When the limit is reached, the tile turns red and the PC hibernates. Signs of life are checked every second; if the PC is woken while the limit is still reached that day, it does **not** hibernate again at the lock/sign-in screen - it waits until the limited account logs in or unlocks and is the active console user, then hibernates again. Other accounts (for example a parent administrator) can sign in and use the PC normally; the timer stays paused for them.
 - Extra minutes granted with ALLOW MORE TIME are added to the allowed total before the limit is checked, so the PC keeps running (or stops hibernating) while any extra time remains.
 - After midnight the accumulated time and extra time reset to zero.
 

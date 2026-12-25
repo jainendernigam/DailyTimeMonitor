@@ -589,7 +589,7 @@ Sub RefreshFooter
     End If
     html = html & " The timer resets automatically at midnight.<br />" & _
         "<b>Timer:</b> runs inside this app while " & u & " is the active user and saves progress every second. Keep this window open.<br />" & _
-        "<b>Alert:</b> a pop-up warning appears when only 15 minutes remain. When the limit is reached, the PC will hibernate.<br />" & _
+        "<b>Alert:</b> a pop-up warning appears when only 15 minutes remain. When the limit is reached, the PC hibernates while " & u & " is using it. After the PC is woken or restarted, it only hibernates again when " & u & " logs in and is active.<br />" & _
         "<b>Version:</b> " & appVersion
     On Error Resume Next
     document.getElementById("footer").innerHTML = html
@@ -825,7 +825,7 @@ Sub UpdateDashboard
     Dim card, usedEl, barEl, statusEl, lastEl, usedBoxEl, remainEl, remBoxEl, barUsedEl
     Dim allowedEl, allowedPillEl, bonusPillEl, barAllowedEl, effectiveAllowed
     Dim limitReached, alertMsg, upSec
-    Dim delta, isTargetActive, isOwner
+    Dim delta, isTargetActive, isOwner, logonScreenShowing
     Dim alertStart, alertElapsed, popupShell
 
     On Error Resume Next
@@ -833,7 +833,8 @@ Sub UpdateDashboard
     nowT = Now()
     todayStr = FormatDateISO(nowT)
     currentUser = GetCurrentUser()
-    isTargetActive = (LCase(currentUser) = LCase("@@TARGET_USER@@") And ownUserName = LCase("@@TARGET_USER@@"))
+    logonScreenShowing = IsLogonScreenShowing()
+    isTargetActive = (LCase(currentUser) = LCase("@@TARGET_USER@@") And ownUserName = LCase("@@TARGET_USER@@") And Not logonScreenShowing)
     isOwner = (ownUserName = LCase("@@TARGET_USER@@"))
 
     ' ----- Today's extra time (admin-protected bonus.txt) -----
@@ -945,14 +946,20 @@ Sub UpdateDashboard
                 card.className = "card limit"
                 barEl.className = "bar-fill limit"
                 remBoxEl.className = "stat remainStat limitBox"
-                statusEl.innerHTML = "TIME IS UP - hibernating the PC"
-
                 If isOwner And isTargetActive Then
+                    statusEl.innerHTML = "TIME IS UP - hibernating the PC"
+                    SaveState nowT
                     If Not IsDate(lastHibernateAt) Then
                         IssueHibernate nowT
                     ElseIf DateDiff("s", lastHibernateAt, nowT) >= 20 Then
                         IssueHibernate nowT
                     End If
+                Else
+                    ' Not the target's active session (another user is signed in,
+                    ' or the sign-in / lock screen is showing): do not hibernate.
+                    ' The limit is checked again every second and the PC will
+                    ' hibernate as soon as the target logs in or unlocks.
+                    statusEl.innerHTML = "TIME IS UP - hibernates when " & userNames(i) & " logs in"
                 End If
             ElseIf remaining <= 900 Then
                 card.className = "card warn"
@@ -1117,6 +1124,28 @@ Function GetCurrentUser()
         s = Mid(s, InStrRev(s, "\") + 1)
     End If
     GetCurrentUser = s
+    On Error GoTo 0
+End Function
+
+' ------------------------------------------------------------
+' True while the Windows sign-in / lock screen is showing
+' (LogonUI.exe is running). After hibernation the PC wakes to
+' this screen; the child's session may still be resumed in the
+' background, but nobody is using the PC. The timer pauses and
+' the app must not hibernate again until the child logs in or
+' unlocks and becomes the active user.
+' ------------------------------------------------------------
+Function IsLogonScreenShowing()
+    Dim wmi, col, obj, result
+    result = False
+    On Error Resume Next
+    Set wmi = GetObject("winmgmts:\\.\root\cimv2")
+    Set col = wmi.ExecQuery("SELECT Name FROM Win32_Process WHERE Name='LogonUI.exe'")
+    For Each obj In col
+        result = True
+        Exit For
+    Next
+    IsLogonScreenShowing = result
     On Error GoTo 0
 End Function
 
